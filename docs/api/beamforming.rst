@@ -29,6 +29,8 @@ Amplitude Tapers (2D)
 
 .. autofunction:: phased_array.taylor_taper_2d
 
+.. autofunction:: phased_array.taylor_taper_circular
+
 .. autofunction:: phased_array.chebyshev_taper_2d
 
 .. autofunction:: phased_array.bayliss_taper_1d
