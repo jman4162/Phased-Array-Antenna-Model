@@ -657,6 +657,16 @@ class TestCircularTaylor:
         with pytest.raises(ValueError, match="integer"):
             pa.taylor_taper_circular(np.array([0.0, 1.0]), -30, nbar)
 
+    @pytest.mark.parametrize("sll", [-15, -10, 0])
+    def test_sidelobe_above_uniform_aperture_level_raises(self, sll):
+        # -10 dB used to return negative weights and an edge 20x the center
+        with pytest.raises(ValueError, match="17.57"):
+            pa.taylor_taper_circular(np.array([0.0, 1.0]), sll)
+
+    def test_sidelobe_just_below_uniform_aperture_level_is_accepted(self):
+        g = pa.taylor_taper_circular(np.linspace(0, 1, 101), -17.6, nbar=2)
+        assert np.all(np.diff(g) <= 0)
+
 
 def _isotropic_summary(geom, w):
     return pa.pattern_summary(geom.x, geom.y, w.astype(complex), 2 * np.pi,
@@ -698,6 +708,33 @@ class TestApplyTaperToGeometry:
         w = pa.apply_taper_to_geometry(line, name, **kwargs)
         np.testing.assert_allclose(w, expected(13), atol=1e-12)
 
+    @pytest.mark.parametrize("jitter", [1e-6, 1e-3, 1e-2])
+    def test_radial_window_on_jittered_line_matches_1d_window(self, jitter):
+        # Small y position errors must not be scaled up to the size of the x extent
+        y = jitter * np.random.default_rng(0).standard_normal(13)
+        line = pa.ArrayGeometry(x=np.linspace(-3, 3, 13), y=y)
+        w = pa.apply_taper_to_geometry(line, 'hamming')
+        np.testing.assert_allclose(w, np.hamming(13), atol=1e-4)
+
+    @pytest.mark.parametrize("name, kwargs, dims", [
+        ('taylor', {'sll': -40}, {}),
+        ('taylor', {'sll': -40}, {'Nx': 8, 'Ny': 8}),
+        ('hamming', {'sidelobe_dB': -30}, {}),
+        ('hamming', {'sidelobe_dB': -30}, {'Nx': 8, 'Ny': 8}),
+        ('gaussian', {'sidelobe_dB': -30}, {}),
+        ('uniform', {'sigma': 0.3}, {}),
+    ])
+    def test_unexpected_keyword_raises(self, name, kwargs, dims):
+        geom = pa.create_rectangular_array(8, 8, 0.5, 0.5)
+        with pytest.raises(TypeError, match="unexpected keyword"):
+            pa.apply_taper_to_geometry(geom, name, **kwargs, **dims)
+
+    @pytest.mark.parametrize("dims", [{'Nx': 8}, {'Ny': 8}])
+    def test_only_one_grid_dimension_raises(self, dims):
+        geom = pa.create_rectangular_array(8, 8, 0.5, 0.5)
+        with pytest.raises(ValueError, match="both Nx and Ny"):
+            pa.apply_taper_to_geometry(geom, 'taylor', **dims)
+
     def test_chebyshev_without_grid_dimensions_raises(self):
         geom = pa.create_elliptical_array(a=4, b=3, dx=0.5)
         with pytest.raises(ValueError, match="Nx and Ny"):
@@ -714,10 +751,11 @@ class TestApplyTaperToGeometry:
         geom = pa.create_rectangular_array(8, 8, 0.5, 0.5)
         np.testing.assert_array_equal(pa.apply_taper_to_geometry(geom, 'uniform', **dims), np.ones(64))
 
-    def test_grid_dimensions_must_match_element_count(self):
+    @pytest.mark.parametrize("name", ['taylor', 'uniform'])
+    def test_grid_dimensions_must_match_element_count(self, name):
         geom = pa.create_rectangular_array(8, 8, 0.5, 0.5)
         with pytest.raises(ValueError, match="64 elements"):
-            pa.apply_taper_to_geometry(geom, 'taylor', Nx=8, Ny=6)
+            pa.apply_taper_to_geometry(geom, name, Nx=8, Ny=6)
 
     def test_grid_dimensions_use_separable_taper(self):
         geom = pa.create_rectangular_array(8, 6, 0.5, 0.5)

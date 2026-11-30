@@ -106,6 +106,10 @@ def taylor_taper_2d(
     return taper_2d.ravel()
 
 
+# First sidelobe of the uniform circular aperture, 2 J1(x) / x
+_UNIFORM_CIRCULAR_SLL_DB = 17.57
+
+
 def taylor_taper_circular(
     rho: ArrayLike,
     sidelobe_dB: float = -30.0,
@@ -149,9 +153,19 @@ def taylor_taper_circular(
 
     The Hankel transform of the result matches the closed-form pattern to
     1e-10 in the tests. As with :func:`taylor_taper_1d`, an array that
-    samples the distribution reaches the design level only approximately:
-    circular apertures of 8 wavelengths radius at half-wavelength spacing
-    reach -25, -30 and -35 dB designs to within 1.1 dB.
+    samples the distribution reaches the design level only approximately,
+    and small apertures fall short. On circular apertures with a rectangular
+    grid at half-wavelength spacing, -25, -30 and -35 dB designs
+    (nbar = 3, 4, 5) reach -25.5, -30.2 and -34.4 dB at 8 wavelengths
+    radius, -25.1, -29.2 and -32.8 dB at 4 wavelengths, and -22.0, -23.9
+    and -26.5 dB at 2 wavelengths.
+
+    The uniform circular aperture has -17.57 dB sidelobes, so
+    ``|sidelobe_dB|`` must be at least 17.57. The weights decrease
+    monotonically toward the edge only up to an nbar that depends on the
+    sidelobe level, lower than for the line source: nbar = 2, 3, 5, 6 and 7
+    for 20, 25, 30, 35 and 40 dB. A larger nbar raises the edge weights;
+    with nbar = 4 the edge rises by 0.33 of the center weight at 20 dB.
 
     Examples
     --------
@@ -168,6 +182,11 @@ def taylor_taper_circular(
     if int(nbar) != nbar or nbar < 1:
         raise ValueError(f"nbar must be an integer of at least 1, got {nbar}")
     nbar = int(nbar)
+    if abs(sidelobe_dB) < _UNIFORM_CIRCULAR_SLL_DB:
+        raise ValueError(
+            f"|sidelobe_dB| must be at least {_UNIFORM_CIRCULAR_SLL_DB} dB, the "
+            f"sidelobe level of a uniform circular aperture; got {sidelobe_dB}"
+        )
 
     A = np.arccosh(10 ** (abs(sidelobe_dB) / 20)) / np.pi
     mu = np.concatenate(([0.0], jn_zeros(1, nbar) / np.pi))
@@ -553,7 +572,16 @@ def compute_taper_directivity_loss(taper: np.ndarray) -> float:
     return 10 * np.log10(efficiency)
 
 
-_GEOMETRY_TAPERS = ('uniform', 'taylor', 'chebyshev', 'hamming', 'hanning', 'gaussian', 'cosine')
+# Taper names apply_taper_to_geometry accepts, with the keyword arguments each takes
+_GEOMETRY_TAPERS = {
+    'uniform': (),
+    'taylor': ('sidelobe_dB', 'nbar'),
+    'chebyshev': ('sidelobe_dB',),
+    'hamming': (),
+    'hanning': (),
+    'gaussian': ('sigma',),
+    'cosine': (),
+}
 
 
 def apply_taper_to_geometry(
@@ -575,8 +603,19 @@ def apply_taper_to_geometry(
     for an elliptical one. 'taylor' evaluates Taylor's circular-aperture
     distribution (:func:`taylor_taper_circular`) at ``rho``, and 'hamming',
     'hanning', 'cosine' and 'gaussian' are the 1D windows rotated about the
-    center, so a line of elements gets the 1D window. Dolph-Chebyshev
-    weights are defined on a uniform grid only and need ``Nx`` and ``Ny``.
+    center, so a line of elements gets the 1D window. A principal axis with
+    a second moment below 1e-4 of the largest (an RMS extent under 1% of the
+    long axis) is treated as empty, so a line with small position errors
+    also gets the 1D window. Dolph-Chebyshev weights are defined on a
+    uniform grid only and need ``Nx`` and ``Ny``.
+
+    A radius describes arrays only a few elements wide along one axis
+    poorly: their center elements cannot reach ``rho = 0``. A 32 x 2 array
+    given 'taylor' without grid dimensions reaches -22.7 dB for a -30 dB
+    design, so pass ``Nx`` and ``Ny`` for such rectangular arrays. On a
+    line, 'taylor' still evaluates the circular distribution, which gives
+    -27.5 dB for a -30 dB design on 32 elements; use
+    :func:`taylor_taper_1d` there.
 
     Parameters
     ----------
@@ -600,8 +639,11 @@ def apply_taper_to_geometry(
     Raises
     ------
     ValueError
-        For an unknown taper name, ``Nx * Ny`` different from the element
-        count, or 'chebyshev' without ``Nx`` and ``Ny``.
+        For an unknown taper name, only one of ``Nx`` and ``Ny``,
+        ``Nx * Ny`` different from the element count, or 'chebyshev'
+        without ``Nx`` and ``Ny``.
+    TypeError
+        For a keyword argument the taper does not take.
 
     Examples
     --------
@@ -615,16 +657,25 @@ def apply_taper_to_geometry(
         raise ValueError(
             f"Unknown taper {taper_func!r}; expected one of {', '.join(_GEOMETRY_TAPERS)}"
         )
+    unexpected = sorted(set(taper_kwargs) - set(_GEOMETRY_TAPERS[taper_func]))
+    if unexpected:
+        accepted = ', '.join(_GEOMETRY_TAPERS[taper_func]) or 'none'
+        raise TypeError(
+            f"unexpected keyword argument(s) {', '.join(map(repr, unexpected))} "
+            f"for taper {taper_func!r}; accepted: {accepted}"
+        )
+    if (Nx is None) != (Ny is None):
+        raise ValueError("pass both Nx and Ny for a rectangular grid, or neither")
     n = geometry.n_elements
+    if Nx is not None and Ny is not None and Nx * Ny != n:
+        raise ValueError(
+            f"Nx * Ny = {Nx * Ny} does not match the geometry's {n} elements"
+        )
     if taper_func == 'uniform':
         return np.ones(n)
 
     # If Nx, Ny provided, use 2D separable taper
     if Nx is not None and Ny is not None:
-        if Nx * Ny != n:
-            raise ValueError(
-                f"Nx * Ny = {Nx * Ny} does not match the geometry's {n} elements"
-            )
         if taper_func == 'taylor':
             return taylor_taper_2d(Nx, Ny, **taper_kwargs)
         elif taper_func == 'chebyshev':
@@ -667,13 +718,18 @@ def _normalized_aperture_radius(geometry: ArrayGeometry) -> np.ndarray:
 
     The ellipse is a circle for a circularly symmetric array (``r / r_max``),
     close to the aperture ellipse for an elliptical array, and reduces to
-    ``|x| / max|x|`` for a line along x (the pseudo-inverse drops the empty
-    axis).
+    ``|x| / max|x|`` for a line along x.
     """
     p = np.vstack([geometry.x, geometry.y]).astype(float)
     moments = p @ p.T / p.shape[1]
-    q2 = np.einsum('in,ij,jn->n', p, np.linalg.pinv(moments), p)
-    q = np.sqrt(np.maximum(q2, 0.0))
+    # Normalize only the principal axes with real extent. Dividing by the
+    # spread of an axis that holds nothing but position noise would scale
+    # the noise up to the size of the aperture.
+    evals, evecs = np.linalg.eigh(moments)
+    keep = evals > 1e-4 * evals.max()
+    inv_evals = np.zeros_like(evals)
+    inv_evals[keep] = 1 / evals[keep]
+    q = np.sqrt(inv_evals @ (evecs.T @ p) ** 2)
     q_max = q.max()
     return q / q_max if q_max > 0 else np.zeros_like(q)
 

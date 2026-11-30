@@ -305,6 +305,12 @@ requires ``Nx`` and ``Ny``.
                                 theta0_deg=0, phi0_deg=0)
    print(f"Peak sidelobe: {summary['peak_sidelobe_dB']:.1f} dB")  # -30.2 dB
 
+Sampled apertures reach the design level only approximately, and small ones
+fall short: for the same -30 dB design, a 4 x 3 wavelength ellipse on a
+rectangular grid reaches -28.0 dB and a circle of 2 wavelengths radius
+-23.9 dB. A radius also describes arrays only two or three elements wide
+along one axis poorly, so pass ``Nx`` and ``Ny`` for those.
+
 Beam Spoiling
 -------------
 
