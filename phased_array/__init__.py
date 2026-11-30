@@ -54,7 +54,7 @@ from .beamforming import (  # Amplitude tapers; Null steering; Multiple beams; B
     multi_beam_weights_orthogonal, multi_beam_weights_superposition,
     null_steering_lcmv, null_steering_projection, plot_adapted_pattern,
     quadratic_phase_spoil, spoiled_beam_gain, spoiled_beamwidth,
-    taylor_taper_1d, taylor_taper_2d)
+    taylor_taper_1d, taylor_taper_2d, taylor_taper_circular)
 # Coordinate transformation functions
 from .coordinates import (antenna_to_cone, antenna_to_radar, cone_to_antenna,
                           radar_to_antenna, rotate_pattern,
@@ -203,6 +203,7 @@ __all__ = [
     # Beamforming - Amplitude tapers
     "taylor_taper_1d",
     "taylor_taper_2d",
+    "taylor_taper_circular",
     "bayliss_taper_1d",
     "bayliss_taper_2d",
     "chebyshev_taper_1d",

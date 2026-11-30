@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `apply_taper_to_geometry()` without `Nx` and `Ny` returned a
+  cosine-squared-on-pedestal shape for `'taylor'` and uniform weights for
+  `'hamming'` and `'hanning'`. `'taylor'` now evaluates Taylor's
+  circular-aperture distribution, and the windows are the 1D windows
+  rotated about the center. On circular apertures 8 wavelengths in radius,
+  -25, -30 and -35 dB Taylor designs reach their design level to within
+  1.1 dB, where the old shape landed 2.4-7 dB below it at 0.05-0.10 lower
+  taper efficiency
+- The radial tapers measure radius on the second-moment ellipse of the
+  element positions, so elliptical arrays are tapered along both axes. The
+  documentation's 8 x 5 wavelength elliptical example reaches -30.2 dB for
+  a -30 dB design, against -20.7 dB before
+- `'gaussian'` without grid dimensions now reads `sigma` as a fraction of
+  the aperture diameter, as `gaussian_taper_1d()` does; it was a fraction
+  of the radius
+
+### Added
+
+- `taylor_taper_circular()`: Taylor's circular-aperture distribution
+  (Taylor 1960) at normalized radii; its Hankel transform matches the
+  closed-form pattern to 1e-10
+
+### Changed
+
+- `apply_taper_to_geometry()` raises `ValueError` for an unknown taper
+  name, for `Nx * Ny` different from the element count, and for
+  `'chebyshev'` without `Nx` and `Ny`, where it used to return uniform
+  weights. `'uniform'` is accepted by name
+
 ## [1.8.0] - 2026-11-25
 
 Feature release: the Phase 3 additions from the review roadmap. Each new

@@ -278,12 +278,20 @@ boresight null; pair it with a Taylor taper on the other axis:
 Applying Tapers to Arbitrary Geometries
 ---------------------------------------
 
-For non-rectangular arrays, use ``apply_taper_to_geometry``:
+For non-rectangular arrays, use ``apply_taper_to_geometry``. Without grid
+dimensions it computes a normalized aperture radius for each element on the
+ellipse given by the second moments of the element positions: ``r / r_max``
+on a circular aperture and the elliptical radius on an elliptical one.
+``'taylor'`` evaluates Taylor's circular-aperture distribution
+(``taylor_taper_circular``) at that radius, and ``'hamming'``,
+``'hanning'``, ``'cosine'`` and ``'gaussian'`` rotate the 1D window about
+the center. Dolph-Chebyshev weights need a uniform grid, so ``'chebyshev'``
+requires ``Nx`` and ``Ny``.
 
 .. code-block:: python
 
    # Create elliptical array
-   geom = pa.create_elliptical_array(a=4, b=3, dx=0.5)
+   geom = pa.create_elliptical_array(a=8, b=5, dx=0.5, grid_type='triangular')
 
    # Apply taper based on position
    weights = pa.apply_taper_to_geometry(
@@ -291,6 +299,11 @@ For non-rectangular arrays, use ``apply_taper_to_geometry``:
        taper_func='taylor',
        sidelobe_dB=-30
    )
+
+   k = pa.wavelength_to_k(1.0)
+   summary = pa.pattern_summary(geom.x, geom.y, weights.astype(complex), k,
+                                theta0_deg=0, phi0_deg=0)
+   print(f"Peak sidelobe: {summary['peak_sidelobe_dB']:.1f} dB")  # -30.2 dB
 
 Beam Spoiling
 -------------
